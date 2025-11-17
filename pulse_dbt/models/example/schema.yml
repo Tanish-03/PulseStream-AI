@@ -1,0 +1,6 @@
+version: 2
+models:
+  - name: stg_news_raw
+    description: "Cleansed staging model for raw Kafka news data"
+  - name: dim_topics
+    description: "Topic-level sentiment and polarity insights"

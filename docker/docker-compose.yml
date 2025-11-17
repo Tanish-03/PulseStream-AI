@@ -1,0 +1,120 @@
+version: "3.8"
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.1
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.1
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:29092
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+  kafdrop:
+    image: obsidiandynamics/kafdrop
+    container_name: kafdrop
+    depends_on:
+      - kafka
+    ports:
+      - "9000:9000"
+    environment:
+      KAFKA_BROKERCONNECT: "kafka:9092"
+      JVM_OPTS: "-Xms32M -Xmx64M"
+
+  postgres:
+    image: postgres:13
+    container_name: airflow_postgres
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  airflow-init:
+      image: apache/airflow:2.9.0
+      container_name: airflow_init
+      entrypoint: >
+        sh -c "
+        airflow db init &&
+        airflow users create
+          --username admin
+          --password admin
+          --firstname Tanish
+          --lastname Hanzra
+          --role Admin
+          --email tanishkaur03@gmail.com
+        "
+      depends_on:
+        - postgres
+      environment:
+        - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+        - AIRFLOW__CORE__FERNET_KEY=bmy5gdl8RnWZgbgE8Cw3jV9Jc2gZ8mV4sdfbYtT5vCg=
+        - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres/airflow
+
+
+  airflow:
+    image: apache/airflow:2.9.0
+    container_name: airflow
+    restart: always
+    depends_on:
+      - airflow-init
+      - kafka
+      - zookeeper
+      - postgres
+    ports:
+      - "8080:8080"
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__CORE__FERNET_KEY=bmy5gdl8RnWZgbgE8Cw3jV9Jc2gZ8mV4sdfbYtT5vCg=
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres/airflow
+    volumes:
+      - "C:/Users/Dell/Desktop/PulseStream-AI/airflow/dags:/opt/airflow/dags"
+      - "C:/Users/Dell/Desktop/PulseStream-AI/airflow/logs:/opt/airflow/logs"
+      - airflow_logs:/opt/airflow/logs
+    command: bash -c "pip install scikit-learn && airflow scheduler & airflow webserver"
+
+
+  recommender_api:
+    build: ../api
+    container_name: recommender_api
+    ports:
+      - "8000:8000"
+    environment:
+      SNOWFLAKE_USER: "Tanish"
+      SNOWFLAKE_PASSWORD: "Tanish123456789"
+      SNOWFLAKE_ACCOUNT: "XAPUZMR-GY39323"
+      SNOWFLAKE_DATABASE: "PULSESTREAM"
+      SNOWFLAKE_SCHEMA: "ANALYTICS"
+      SNOWFLAKE_WAREHOUSE: "COMPUTE_WH"
+    depends_on:
+      - airflow
+      - kafka
+
+volumes:
+  kafka_data:
+  postgres_data:
+  airflow_logs:
+
